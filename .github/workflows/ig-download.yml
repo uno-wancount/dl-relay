@@ -1,0 +1,55 @@
+name: ig-download
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        required: true
+        type: string
+      format:
+        required: false
+        type: string
+        default: full
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install yt-dlp (skip untuk nowm karena jalur TikWM API tidak membutuhkannya)
+        if: ${{ inputs.format != 'nowm' }}
+        run: pip install -q yt-dlp yt-dlp-ejs
+      - name: Install ffmpeg bila belum ada (hanya YouTube merge & audio mp3 yang butuh ffmpeg; TikTok/IG/FB ambil file jadi, skip agar cepat)
+        if: ${{ (contains(inputs.url, 'youtube.com') || contains(inputs.url, 'youtu.be') || inputs.format == 'audio') && inputs.format != 'search' && inputs.format != 'audiofast' && inputs.format != 'cookietest' }}
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then ffmpeg -version | head -1; else sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+      - name: Install Deno (JS challenge solver yt-dlp, hanya YouTube; TikTok/IG/FB tidak perlu agar cepat)
+        if: ${{ inputs.format != 'search' && (contains(inputs.url, 'youtube.com') || contains(inputs.url, 'youtu.be')) }}
+        run: |
+          if ! command -v deno >/dev/null 2>&1; then curl -fsSL https://deno.land/install.sh | sh; fi
+          echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+          deno --version || true
+      - name: Siapkan cookie YouTube bila secret ada
+        env:
+          YT_COOKIE_B64: ${{ secrets.YT_COOKIE_B64 }}
+        run: |
+          if [ -n "$YT_COOKIE_B64" ]; then
+            printf '%s' "$YT_COOKIE_B64" | base64 -d > cookies.txt
+            echo "cookies.txt siap (dari secret, tidak di-commit)"
+          else
+            echo "tanpa cookie (secret YT_COOKIE_B64 kosong)"
+          fi
+      - name: Download video (IG/TikTok/YT/FB/CapCut) / search .play
+        env:
+          INPUT_URL: ${{ inputs.url }}
+          INPUT_FORMAT: ${{ inputs.format }}
+        run: python3 download.py "$INPUT_URL" "$INPUT_FORMAT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dl-result
+          path: |
+            video.mp4
+            audio.mp3
+            audio.m4a
+            results.json
+            cookiestatus.json
+          if-no-files-found: warn
+          retention-days: 1
