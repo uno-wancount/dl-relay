@@ -379,20 +379,34 @@ def do_search(query):
 def do_cookietest():
     # Uji cookie untuk checker berkala 12 jam di bot: simulate ekstraksi 1 video uji
     # (tanpa download). Berhasil = cookie diterima YouTube di runner (tidak bot-check).
+    # Dicoba multi-varian client seperti audiofast: client default saja terbukti rapuh
+    # ("Requested format is not available") walau cookie valid.
     test_ids = ["LFrW8ua4oiU", "dQw4w9WgXcQ", "aqz-KE-bpKQ"]
+    variants = [
+        [],
+        ["--extractor-args", "youtube:player_client=ios"],
+        ["--extractor-args", "youtube:player_client=android"],
+        ["--extractor-args", "youtube:player_client=tv"],
+        ["--extractor-args", "youtube:player_client=web"],
+    ]
     for vid in test_ids:
         url = f"https://www.youtube.com/watch?v={vid}"
-        r = subprocess.run(
-            ["yt-dlp"] + yt_cookie_args() + ["--no-warnings", "--simulate", "-f", "ba/b", "-O", "%(title)s", url],
-            capture_output=True, text=True, timeout=180,
-        )
-        title = (r.stdout or "").strip()
-        if r.returncode == 0 and title:
-            with open("cookiestatus.json", "w") as f:
-                json.dump({"ok": True, "id": vid, "title": title}, f)
-            print(f"OK cookiestatus.json id={vid} title={title[:80]}")
-            return
-        print(f"cookietest {vid} gagal rc={r.returncode}: {(r.stderr or '')[-300:]}")
+        for extra in variants:
+            try:
+                r = subprocess.run(
+                    ["yt-dlp"] + yt_cookie_args() + extra + ["--no-warnings", "--simulate", "-f", "ba/b", "-O", "%(title)s", url],
+                    capture_output=True, text=True, timeout=180,
+                )
+            except Exception as e:
+                print(f"cookietest {vid} error: {e}")
+                continue
+            title = (r.stdout or "").strip()
+            if r.returncode == 0 and title:
+                with open("cookiestatus.json", "w") as f:
+                    json.dump({"ok": True, "id": vid, "title": title}, f)
+                print(f"OK cookiestatus.json id={vid} title={title[:80]}")
+                return
+            print(f"cookietest {vid} gagal rc={r.returncode}: {(r.stderr or '')[-200:]}")
     sys.exit("cookietest gagal di semua video uji")
 
 
