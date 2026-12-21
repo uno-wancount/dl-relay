@@ -22,7 +22,7 @@ jobs:
         run: |
           if command -v ffmpeg >/dev/null 2>&1; then ffmpeg -version | head -1; else sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
       - name: Install Deno (JS challenge solver yt-dlp, hanya YouTube; TikTok/IG/FB tidak perlu agar cepat)
-        if: ${{ inputs.format != 'search' && (contains(inputs.url, 'youtube.com') || contains(inputs.url, 'youtu.be')) }}
+        if: ${{ inputs.format != 'search' && (contains(inputs.url, 'youtube.com') || contains(inputs.url, 'youtu.be') || inputs.format == 'cookietest') }}
         run: |
           if ! command -v deno >/dev/null 2>&1; then curl -fsSL https://deno.land/install.sh | sh; fi
           echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
