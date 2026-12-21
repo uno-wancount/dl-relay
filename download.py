@@ -452,6 +452,7 @@ def main():
             [],  # default (+ cookie bila ada)
             ["--extractor-args", "youtube:player_client=ios"],
             ["--extractor-args", "youtube:player_client=android"],
+            ["--extractor-args", "youtube:player_client=mweb"],
             ["--extractor-args", "youtube:player_client=tv"],
             ["--extractor-args", "youtube:player_client=web"],
             ["--extractor-args", "youtube:player_client=web_embedded"],
@@ -461,8 +462,10 @@ def main():
             ["--extractor-args", "youtube:visitor_data=auto"],
             ["--extractor-args", "youtube:po_token=auto", "--extractor-args", "youtube:visitor_data=auto"],
         ]
-        for extra in variants:
+        for vi, extra in enumerate(variants):
+            print(f"audiofast variant {vi}: {' '.join(extra) if extra else 'default'}")
             if run_ytdlp(extra + ["-f", "ba[ext=m4a]/ba", "-o", "audio.m4a", url], "audio.m4a"):
+                print(f"audiofast sukses variant {vi}")
                 return
         # Fallback Cobalt untuk YouTube (bypass yt-dlp bot check)
         cob = cobalt_audio(url)
