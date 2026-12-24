@@ -21,10 +21,12 @@ def fetch(url, data=None, headers=None, timeout=60):
 
 
 def media_kind(raw):
-    if len(raw) >= 8 and raw[4:8] == b"ftyp":
-        return "mp4"
+    if len(raw) >= 12 and raw[4:8] == b"ftyp":
+        return "audio" if raw[8:12] in (b"M4A ", b"M4B ", b"M4P ") else "mp4"
     if raw[:4] == b"\x1a\x45\xdf\xa3":
         return "webm"
+    if raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n" or (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+        return "image"
     if raw[:3] == b"ID3" or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] >> 5) == 7):
         return "mp3"
     return None
@@ -34,6 +36,10 @@ def save(url, dest):
     _, raw = fetch(url, headers={"Referer": "https://www.tiktok.com/"})
     kind = media_kind(raw)
     print(f"save {dest} {len(raw)} bytes kind={kind} head={raw[:24]!r}")
+    if dest.endswith(".mp4") and kind in (None, "audio"):
+        raise ValueError(f"isi unduhan untuk {dest} bukan video (kind={kind}, diawali {raw[:40]!r})")
+    if dest.endswith((".jpg", ".jpeg", ".png", ".webp")) and kind != "image":
+        raise ValueError(f"isi unduhan untuk {dest} bukan gambar (kind={kind})")
     if not kind:
         raise ValueError(f"isi unduhan bukan media valid (diawali {raw[:60]!r})")
     with open(dest, "wb") as f:
@@ -70,8 +76,9 @@ def run_ytdlp(args, outfile=None):
         try:
             with open(outfile, "rb") as fh:
                 head = fh.read(16)
-            if not media_kind(head):
-                print(f"yt-dlp rc=0 tapi isi {outfile} bukan media valid: {head[:40]!r}")
+            kind = media_kind(head)
+            if not kind or (outfile.endswith(".mp4") and kind == "audio"):
+                print(f"yt-dlp rc=0 tapi isi {outfile} bukan media valid untuk targetnya (kind={kind}): {head[:40]!r}")
                 return False
         except Exception as e:
             print(f"cek isi {outfile} error: {str(e)[:120]}")
@@ -139,7 +146,7 @@ def tiktok_nowm(url):
     else:
         print(f"tikwm code={data.get('code')} msg={str(data.get('msg'))[:80]} data_type={type(d).__name__}")
         d = {}
-    return d.get("hdplay") or d.get("play"), d.get("music")
+    return d.get("hdplay") or d.get("play"), d.get("music"), d
 
 
 def resolve_redirect(url):
@@ -459,7 +466,7 @@ def main():
 
     if fmt == "audiofast" and is_tt:
         try:
-            _, music = tiktok_nowm(url)
+            _, music, _d = tiktok_nowm(url)
             if music:
                 save(music, "audio.mp3")
                 return
@@ -505,7 +512,7 @@ def main():
             candidates = tiktok_candidates(url, resolved)
             for cand in candidates:
                 try:
-                    _, music = tiktok_nowm(cand)
+                    _, music, _d = tiktok_nowm(cand)
                     if music:
                         save(music, "audio.mp3")
                         return
@@ -600,7 +607,12 @@ def main():
         print("tt resolved url:", resolved[:220])
         for cand in tiktok_candidates(url, resolved):
             try:
-                play, _ = tiktok_nowm(cand)
+                play, _, tdata = tiktok_nowm(cand)
+                images = tdata.get("images") if isinstance(tdata, dict) else None
+                if images:
+                    print("tt photo post: simpan gambar pertama:", str(images[0])[:140])
+                    save(images[0], "image.jpg")
+                    return
                 if play:
                     save(play, "video.mp4")
                     return

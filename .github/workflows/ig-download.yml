@@ -47,6 +47,7 @@ jobs:
           name: dl-result
           path: |
             video.mp4
+            image.jpg
             audio.mp3
             audio.m4a
             results.json
