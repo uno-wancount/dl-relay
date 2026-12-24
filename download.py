@@ -20,8 +20,22 @@ def fetch(url, data=None, headers=None, timeout=60):
         return r.status, r.read()
 
 
+def media_kind(raw):
+    if len(raw) >= 8 and raw[4:8] == b"ftyp":
+        return "mp4"
+    if raw[:4] == b"\x1a\x45\xdf\xa3":
+        return "webm"
+    if raw[:3] == b"ID3" or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] >> 5) == 7):
+        return "mp3"
+    return None
+
+
 def save(url, dest):
-    _, raw = fetch(url)
+    _, raw = fetch(url, headers={"Referer": "https://www.tiktok.com/"})
+    kind = media_kind(raw)
+    print(f"save {dest} {len(raw)} bytes kind={kind} head={raw[:24]!r}")
+    if not kind:
+        raise ValueError(f"isi unduhan bukan media valid (diawali {raw[:60]!r})")
     with open(dest, "wb") as f:
         f.write(raw)
     print(f"OK {dest} {len(raw)} bytes")
@@ -52,6 +66,15 @@ def run_ytdlp(args, outfile=None):
         import os
         if not (os.path.exists(outfile) and os.path.getsize(outfile) > 0):
             print(f"yt-dlp rc=0 tapi file {outfile} tidak ada")
+            return False
+        try:
+            with open(outfile, "rb") as fh:
+                head = fh.read(16)
+            if not media_kind(head):
+                print(f"yt-dlp rc=0 tapi isi {outfile} bukan media valid: {head[:40]!r}")
+                return False
+        except Exception as e:
+            print(f"cek isi {outfile} error: {str(e)[:120]}")
             return False
     return True
 
